@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Buibui AI</title>
+
+<link rel="stylesheet"
+href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Inter,system-ui,Segoe UI;
+  color:white;
+  height:100vh;
+  display:flex;
+  overflow:hidden;
+  background:radial-gradient(circle at 20% 20%,#0b1220,#020617 70%);
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  background:
+    radial-gradient(circle at 10% 30%,rgba(37,99,235,.15),transparent 40%),
+    radial-gradient(circle at 80% 70%,rgba(6,182,212,.12),transparent 45%);
+  z-index:-1;
+  transition:transform .1s;
+}
+.glass{
+  backdrop-filter:blur(18px);
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 0 50px rgba(0,0,0,.4);
+}
+.sidebar{
+  width:280px;
+  padding:18px;
+  display:flex;
+  flex-direction:column;
+}
+.logo{
+  font-size:20px;
+  font-weight:600;
+  margin-bottom:14px;
+}
+.newchat{
+  padding:12px;
+  border-radius:14px;
+  border:none;
+  color:white;
+  cursor:pointer;
+  margin-bottom:16px;
+  background:linear-gradient(135deg,#2563eb,#06b6d4);
+  box-shadow:0 0 20px rgba(37,99,235,.6);
+}
+.history{overflow:auto}
+.chatitem{
+  padding:10px 12px;
+  border-radius:10px;
+  margin-bottom:8px;
+  font-size:13px;
+  background:rgba(255,255,255,.05);
+}
+.chatwrap{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+}
+.header{
+  padding:18px 26px;
+  font-size:18px;
+}
+.messages{
+  flex:1;
+  overflow:auto;
+  padding:40px;
+}
+.bubble{
+  max-width:760px;
+  padding:18px;
+  margin:16px 0;
+  border-radius:18px;
+  line-height:1.6;
+  white-space:pre-wrap;
+  backdrop-filter:blur(10px);
+}
+.user{
+  margin-left:auto;
+  background:linear-gradient(135deg,#2563eb,#06b6d4);
+  box-shadow:0 0 25px rgba(37,99,235,.6);
+}
+.ai{
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.08);
+}
+.loading{
+  opacity:.6;
+  font-style:italic;
+}
+pre{
+  background:#0b1220;
+  padding:14px;
+  border-radius:12px;
+  overflow:auto;
+  border:1px solid rgba(255,255,255,.1);
+}
+code{font-size:13px}
+.inputbar{
+  padding:20px;
+  display:flex;
+}
+input{
+  flex:1;
+  border-radius:16px;
+  padding:16px;
+  border:1px solid rgba(255,255,255,.15);
+  background:rgba(255,255,255,.06);
+  color:white;
+  outline:none;
+}
+button.send{
+  margin-left:12px;
+  border:none;
+  padding:16px 22px;
+  border-radius:16px;
+  cursor:pointer;
+  color:white;
+  background:linear-gradient(135deg,#2563eb,#06b6d4);
+  box-shadow:0 0 20px rgba(37,99,235,.5);
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar glass">
+  <div class="logo">🤖 Buibui AI</div>
+  <button class="newchat" onclick="newChat()">+ New Chat</button>
+  <div class="history" id="history"></div>
+</div>
+
+<div class="chatwrap">
+  <div class="header glass">Buibui AI • created by Avnish</div>
+  <div class="messages" id="messages"></div>
+
+  <div class="inputbar glass">
+    <input id="input" placeholder="Ask anything..."
+      onkeydown="if(event.key==='Enter') send()">
+    <button class="send" onclick="send()">Send</button>
+  </div>
+</div>
+
+<script>
+let session = localStorage.getItem("buibui_session");
+const input = document.getElementById("input");
+const messages = document.getElementById("messages");
+
+/* PARALLAX */
+document.addEventListener("mousemove",e=>{
+  const x=(e.clientX/window.innerWidth-.5)*10;
+  const y=(e.clientY/window.innerHeight-.5)*10;
+  document.body.style.transform=`translate(${x}px,${y}px)`;
+});
+
+/* BUBBLE */
+function addBubble(text,cls){
+  const div=document.createElement("div");
+  div.className="bubble "+cls;
+  div.innerHTML=text;
+  messages.appendChild(div);
+  messages.scrollTop=messages.scrollHeight;
+  return div;
+}
+
+/* STREAM */
+function streamText(el,text,speed=12){
+  el.innerHTML="";
+  let i=0;
+  function type(){
+    if(i<text.length){
+      el.innerHTML+=text[i++];
+      messages.scrollTop=messages.scrollHeight;
+      setTimeout(type,speed);
+    }else{
+      document.querySelectorAll("pre code").forEach(b=>hljs.highlightElement(b));
+    }
+  }
+  type();
+}
+
+/* SEND */
+async function send(){
+  const prompt = input.value.trim();
+  if(!prompt) return;
+
+  addBubble(prompt,"user");
+  input.value="";
+
+  const bubble = addBubble("Thinking...","ai loading");
+
+  try{
+    const res=await fetch("http://localhost:3000/ask", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    message: prompt
+  })
+});
+
+    const data = await res.json();
+
+    session=data.session;
+    localStorage.setItem("buibui_session",session);
+
+    bubble.classList.remove("loading");
+    streamText(bubble,(data.answer||"No reply from AI").toString());
+
+    loadHistory();
+  }
+  catch(err){
+    bubble.classList.remove("loading");
+    bubble.innerHTML="⚠️ Server error. Check terminal.";
+    console.error(err);
+  }
+}
+
+/* HISTORY */
+async function loadHistory(){
+  if(!session) return;
+
+  const res=await fetch("http://localhost:3000/history/"+session);
+  const chats=await res.json();
+
+  const box=document.getElementById("history");
+  box.innerHTML="";
+  chats.slice().reverse().forEach(c=>{
+    const div=document.createElement("div");
+    div.className="chatitem";
+    div.textContent=c.prompt.slice(0,40);
+    box.appendChild(div);
+  });
+}
+
+function newChat(){
+  session=null;
+  localStorage.removeItem("buibui_session");
+  messages.innerHTML="";
+  document.getElementById("history").innerHTML="";
+}
+
+loadHistory();
+</script>
+
+</body>
+</html>
